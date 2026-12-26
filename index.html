@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+  <title>The Last Signal</title>
+  <style>
+    :root { --amber:#f4b860; --ice:#9ed9d5; --red:#de6b57; --ink:#101817; }
+    * { box-sizing:border-box; }
+    html,body { margin:0; width:100%; height:100%; overflow:hidden; background:#0b1110; font-family:Georgia,'Times New Roman',serif; color:#eee7d8; }
+    canvas { position:absolute; inset:0; width:100%; height:100%; image-rendering:auto; }
+    #hud { position:absolute; inset:0; pointer-events:none; padding:18px; }
+    .topbar { display:flex; justify-content:space-between; align-items:flex-start; }
+    .brand { text-shadow:0 2px 12px #000; }
+    .brand h1 { margin:0; font-size:20px; letter-spacing:.16em; text-transform:uppercase; }
+    .brand p { margin:5px 0 0; color:var(--amber); font-size:12px; letter-spacing:.12em; }
+    .bars { width:min(280px,42vw); }
+    .bar { height:12px; margin:0 0 7px auto; border:1px solid rgba(238,231,216,.28); background:rgba(8,12,11,.75); overflow:hidden; }
+    .bar i { display:block; height:100%; width:50%; transition:width .25s; }
+    #health i { background:linear-gradient(90deg,#b64c43,var(--red)); }
+    #stamina i { background:linear-gradient(90deg,#91a866,#d1c85c); }
+    #thirst i { background:linear-gradient(90deg,#4b7e82,var(--ice)); }
+    .bar label { position:absolute; right:calc(100% + 8px); top:-3px; font:700 9px system-ui; letter-spacing:.12em; color:#ddd5c4; white-space:nowrap; }
+    .bar-wrap { position:relative; }
+    #objective { position:absolute; left:18px; bottom:18px; width:min(390px,calc(100vw - 36px)); border-left:2px solid var(--amber); background:linear-gradient(90deg,rgba(10,15,14,.92),rgba(10,15,14,.2)); padding:12px 15px; }
+    #objective b { display:block; color:var(--amber); font-size:11px; letter-spacing:.14em; text-transform:uppercase; }
+    #objective span { display:block; margin-top:5px; line-height:1.35; font-size:15px; }
+    #inventory { position:absolute; right:18px; bottom:18px; display:flex; gap:7px; }
+    .slot { width:52px; height:52px; border:1px solid rgba(238,231,216,.23); background:rgba(10,15,14,.72); display:grid; place-items:center; position:relative; font:700 20px system-ui; }
+    .slot small { position:absolute; bottom:3px; right:5px; color:var(--amber); font-size:10px; }
+    #toast { position:absolute; left:50%; top:22%; transform:translate(-50%,-12px); text-align:center; opacity:0; transition:.4s; text-shadow:0 2px 12px #000; }
+    #toast.show { opacity:1; transform:translate(-50%,0); }
+    #toast h2 { margin:0; font-size:24px; letter-spacing:.05em; }
+    #toast p { margin:7px 0 0; color:#d8ceb9; }
+    #story { position:absolute; inset:0; display:grid; place-items:center; background:rgba(6,10,9,.72); backdrop-filter:blur(4px); pointer-events:auto; z-index:10; transition:.5s; }
+    #story.hidden { opacity:0; pointer-events:none; }
+    .card { width:min(620px,calc(100vw - 32px)); border:1px solid rgba(244,184,96,.35); background:rgba(12,18,17,.94); padding:28px 32px 24px; text-align:center; box-shadow:0 20px 80px #000; }
+    .card .kicker { color:var(--amber); font:700 11px system-ui; letter-spacing:.25em; }
+    .card h2 { margin:12px 0 10px; font-size:32px; }
+    .card p { line-height:1.65; color:#ccc5b5; }
+    .card button { margin-top:14px; border:1px solid var(--amber); background:transparent; color:#eee7d8; padding:12px 22px; font:700 12px system-ui; letter-spacing:.12em; cursor:pointer; }
+    .card button:hover { background:var(--amber); color:#171a17; }
+    #crosshair { position:absolute; left:50%; top:50%; width:5px; height:5px; transform:translate(-50%,-50%); border:1px solid rgba(255,255,255,.7); border-radius:50%; }
+    #controls { display:none; position:absolute; inset:auto 12px 92px; justify-content:space-between; pointer-events:none; z-index:4; }
+    .pad { width:118px; height:118px; position:relative; pointer-events:auto; }
+    .pad button,.action { position:absolute; width:48px; height:48px; border:1px solid rgba(238,231,216,.25); border-radius:50%; background:rgba(10,15,14,.58); color:#eee7d8; touch-action:none; }
+    .pad button:nth-child(1){left:35px;top:0}.pad button:nth-child(2){left:0;top:35px}.pad button:nth-child(3){right:0;top:35px}.pad button:nth-child(4){left:35px;bottom:0}
+    .action { right:12px; bottom:14px; pointer-events:auto; border-color:var(--amber); }
+    @media(max-width:800px),(pointer:coarse) { #controls{display:flex} #objective{bottom:16px} #inventory{bottom:210px} .brand h1{font-size:15px} .bars{width:160px} }
+  </style>
+</head>
+<body>
+  <canvas id="game"></canvas>
+  <div id="hud">
+    <div class="topbar">
+      <div class="brand"><h1>The Last Signal</h1><p>DAY <span id="day">1</span> · ASH REGION</p></div>
+      <div class="bars">
+        <div class="bar-wrap"><div id="health" class="bar"><label>HEALTH</label><i></i></div></div>
+        <div class="bar-wrap"><div id="stamina" class="bar"><label>STAMINA</label><i></i></div></div>
+        <div class="bar-wrap"><div id="thirst" class="bar"><label>THIRST</label><i></i></div></div>
+      </div>
+    </div>
+    <div id="crosshair"></div>
+    <div id="toast"><h2></h2><p></p></div>
+    <div id="objective"><b>Current objective</b><span id="objectiveText">Explore the ruins and find the radio parts</span></div>
+    <div id="inventory"><div class="slot">⚙<small id="parts">0/3</small></div><div class="slot">💧<small id="water">2</small></div><div class="slot">⌁<small id="energy">1</small></div></div>
+  </div>
+  <div id="controls"><div class="pad"><button data-key="w">▲</button><button data-key="a">◀</button><button data-key="d">▶</button><button data-key="s">▼</button></div><button class="action" id="useBtn">USE</button></div>
+  <div id="story">
+    <div class="card">
+      <div class="kicker">TRANSMISSION 01</div>
+      <h2>The world went quiet.</h2>
+      <p>Twenty-three years after the ash fall, Mara wakes beneath the old observatory. A voice is calling from the horizon—but the radio can only run if it is rebuilt. Find three parts, water what little remains, and reach the signal tower before the night consumes it.</p>
+      <button id="startBtn">BEGIN THE JOURNEY</button>
+    </div>
+  </div>
+<script>
+(() => {
+const c=document.getElementById('game'), ctx=c.getContext('2d');
+let W,H,dpr;
+function resize(){dpr=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;c.width=W*dpr;c.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0)} resize();addEventListener('resize',resize);
+const player={x:0,y:0,r:11,health:100,stamina:100,thirst:100,parts:0,water:2,energy:1};
+const keys={};let started=false,gameOver=false,won=false,last=performance.now(),time=0,shake=0;
+const worldSize=1900;
+const enemies=[{x:-480,y:-320,r:16,speed:42,active:false},{x:520,y:-410,r:16,speed:46,active:false},{x:380,y:520,r:16,speed:50,active:false},{x:-620,y:390,r:16,speed:44,active:false},{x:40,y:-690,r:18,speed:48,active:false},{x:-760,y:-150,r:16,speed:43,active:false}];
+const water=[{x:-700,y:-500},{x:680,y:160},{x:-120,y:670}];
+const parts=[{x:-520,y:-620,got:false},{x:620,y:-260,got:false},{x:-180,y:430,got:false}];
+const tower={x:760,y:-620,r:30};
+let particles=[];
+function rand(a,b){return a+Math.random()*(b-a)}
+for(let i=0;i<650;i++) particles.push({x:rand(-worldSize,worldSize),y:rand(-worldSize,worldSize),s:rand(.5,2),p:rand(0,6.28)});
+function screen(x,y){return {x:W/2+(x-player.x),y:H/2+(y-player.y)}}
+function dist(a,b){return Math.hypot(a.x-b.x,a.y-b.y)}
+function addToast(title,text){const t=document.getElementById('toast');t.querySelector('h2').textContent=title;t.querySelector('p').textContent=text;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2200)}
+function updateHUD(){const p=(n)=>n+'%';document.querySelector('#health i').style.width=p(Math.max(0,player.health));document.querySelector('#stamina i').style.width=p(Math.max(0,player.stamina));document.querySelector('#thirst i').style.width=p(Math.max(0,player.thirst));document.getElementById('parts').textContent=player.parts+'/3';document.getElementById('water').textContent=player.water;document.getElementById('energy').textContent=player.energy;document.getElementById('day').textContent=1+Math.floor(time/75)}
+function action(){
+ if(!started||gameOver||won)return;
+ for(const w of water){if(!w.got&&dist(player,w)<42){w.got=true;player.water++;addToast('Water collected','Your canteen is fuller. Press USE to drink.');updateHUD();return}}
+ for(const q of parts){if(!q.got&&dist(player,q)<46){q.got=true;player.parts++;addToast('Radio component found','The broken transmitter is closer to life.');updateHUD();if(player.parts===3)document.getElementById('objectiveText').textContent='Carry the components to the signal tower';return}}
+ if(player.water>0&&player.thirst<92){player.water--;player.thirst=Math.min(100,player.thirst+34);addToast('Canteen emptied','Thirst restored.');updateHUD();return}
+ if(dist(player,tower)<70){if(player.parts===3){finish()}else addToast('Signal tower locked','The tower needs 3 radio components.')}}
+function finish(){won=true;document.getElementById('story').classList.remove('hidden');document.querySelector('.kicker').textContent='TRANSMISSION RESTORED';document.querySelector('h2').textContent='Someone answered.';document.querySelector('.card p').textContent='The final relay hums back to life. Across the ash, Mara sees blue lights moving toward the tower. She survived—but more importantly, she was no longer alone.';document.querySelector('button').textContent='WALK THE RUINS AGAIN';document.querySelector('button').onclick=()=>location.reload();}
+function die(){gameOver=true;document.getElementById('story').classList.remove('hidden');document.querySelector('.kicker').textContent='SIGNAL LOST';document.querySelector('h2').textContent='The desert keeps its dead.';document.querySelector('.card p').textContent='Mara did not reach the tower. The old world remains silent, and another story is swallowed by the ash.';document.querySelector('button').textContent='TRY AGAIN';document.querySelector('button').onclick=()=>location.reload();}
+addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if(e.key.toLowerCase()==='e')action()});
+// fix accidental legacy key typo
+addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+document.querySelectorAll('.pad button').forEach(b=>{const k=b.dataset.key;const down=e=>{e.preventDefault();keys[k]=true};const up=e=>{e.preventDefault();keys[k]=false};b.addEventListener('pointerdown',down);b.addEventListener('pointerup',up);b.addEventListener('pointerleave',up)});document.getElementById('useBtn').addEventListener('pointerdown',e=>{e.preventDefault();action()});
+document.getElementById('startBtn').onclick=()=>{started=true;document.getElementById('story').classList.add('hidden');addToast('Transmission 01','Find the 3 radio components')};
+function collision(){if(Math.abs(player.x)>worldSize-25)player.x=Math.sign(player.x)*(worldSize-25);if(Math.abs(player.y)>worldSize-25)player.y=Math.sign(player.y)*(worldSize-25)}
+function update(dt){if(!started||gameOver||won)return;time+=dt;let dx=(keys.d?1:0)-(keys.a?1:0),dy=(keys.s?1:0)-(keys.w?1:0);let len=Math.hypot(dx,dy)||1;dx/=len;dy/=len;let sprint=(keys.shift||keys[' '])&&player.stamina>2&&dx&&false;let speed=sprint?190:118;if(dx||dy){if(sprint){player.stamina-=20*dt}else player.stamina=Math.min(100,player.stamina+12*dt)}else player.stamina=Math.min(100,player.stamina+18*dt);player.x+=dx*speed*dt;player.y+=dy*speed*dt;collision();player.thirst-=.75*dt;if(player.thirst<=0)player.health-=3*dt;if(player.health<=0)die();for(const en of enemies){let d=dist(player,en);if(d<580){en.active=true;let ex=(player.x-en.x)/(d||1),ey=(player.y-en.y)/(d||1);en.x+=ex*en.speed*dt;en.y+=ey*en.speed*dt;if(d<en.r+player.r){player.health-=13*dt;shake=Math.max(shake,3)}}else en.active=false}updateHUD()}
+function rubble(){ctx.fillStyle='#2a302d';for(let i=-worldSize;i<worldSize;i+=160){ctx.save();let s=screen(i,-110);ctx.translate(s.x,s.y);ctx.rotate(.15);ctx.fillRect(-50,-10,100,20);ctx.restore();ctx.save();let s2=screen(-280,i);ctx.translate(s2.x,s2.y);ctx.rotate(-.1);ctx.fillRect(-45,-8,90,16);ctx.restore()}}
+function draw(){ctx.clearRect(0,0,W,H);ctx.save();if(shake){ctx.translate(rand(-shake,shake),rand(-shake,shake));shake*=.85}const dusk=ctx.createRadialGradient(W/2,H/2,80,W/2,H/2,W*.75);dusk.addColorStop(0,'#64705f');dusk.addColorStop(.55,'#46524a');dusk.addColorStop(1,'#151d1b');ctx.fillStyle=dusk;ctx.fillRect(-10,-10,W+20,H+20);ctx.fillStyle='rgba(246,190,116,.10)';ctx.beginPath();ctx.arc(W*.72,H*.22,90,0,7);ctx.fill();rubble();
+ for(const pt of particles){let s=screen(pt.x,pt.y);if(s.x>-5&&s.x<W+5&&s.y>-5&&s.y<H+5){ctx.globalAlpha=.15+Math.sin(time+pt.p)*.12;ctx.fillStyle='#d9c49a';ctx.fillRect(s.x,s.y,pt.s,pt.s)}}ctx.globalAlpha=1;
+ // ruins
+ ctx.fillStyle='#4a5047';for(let i=-800;i<=800;i+=260){let s=screen(i,-90+(i%520));ctx.fillRect(s.x-45,s.y-30,90,60);ctx.fillStyle='#252d29';ctx.fillRect(s.x-32,s.y-42,64,12);ctx.fillStyle='#4a5047'}
+ for(const w of water){if(w.got)continue;let s=screen(w.x,w.y);ctx.fillStyle='#6ea6a3';ctx.beginPath();ctx.arc(s.x,s.y,12,0,7);ctx.fill();ctx.strokeStyle='#b5d1c7';ctx.stroke()}for(const q of parts){if(q.got)continue;let s=screen(q.x,q.y);ctx.fillStyle='#9d8d68';ctx.fillRect(s.x-14,s.y-9,28,18);ctx.fillStyle='#d0aa68';ctx.fillRect(s.x-7,s.y-5,14,10)}
+ // tower
+ let t=screen(tower.x,tower.y);ctx.strokeStyle='#b0a78f';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(t.x,t.y+25);ctx.lineTo(t.x-18,t.y-55);ctx.lineTo(t.x+18,t.y-55);ctx.closePath();ctx.stroke();ctx.beginPath();ctx.moveTo(t.x-18,t.y-55);ctx.lineTo(t.x,t.y+25);ctx.moveTo(t.x+18,t.y-55);ctx.lineTo(t.x,t.y+25);ctx.stroke();ctx.fillStyle='#dfbc78';ctx.beginPath();ctx.arc(t.x,t.y-58,5,0,7);ctx.fill();
+ for(const en of enemies){let s=screen(en.x,en.y);ctx.fillStyle=en.active?'#5d342d':'#4a4a41';ctx.beginPath();ctx.ellipse(s.x,s.y,12,15,0,0,7);ctx.fill();ctx.fillStyle='#a9a58f';ctx.beginPath();ctx.arc(s.x,s.y-13,7,0,7);ctx.fill();ctx.fillStyle='#cc6a53';ctx.fillRect(s.x-4,s.y-15,2,2);ctx.fillRect(s.x+2,s.y-15,2,2)}
+ // player
+ let p=screen(player.x,player.y);ctx.fillStyle='#171d1b';ctx.beginPath();ctx.arc(p.x,p.y+5,13,0,7);ctx.fill();ctx.fillStyle='#c29d73';ctx.beginPath();ctx.arc(p.x,p.y-8,8,0,7);ctx.fill();ctx.fillStyle='#4d5a50';ctx.fillRect(p.x-10,p.y-2,20,18);ctx.fillStyle='#ede3c8';ctx.fillRect(p.x-2,p.y-9,4,3);
+ ctx.restore();}
+function loop(now){let dt=Math.min(.033,(now-last)/1000);last=now;update(dt);draw();requestAnimationFrame(loop)}requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
